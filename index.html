@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video → Gemini → Claude</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Playfair+Display:wght@300;400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    ::selection { background: #ff6b4a44; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #252530; border-radius: 2px; }
+
+    body {
+      min-height: 100vh;
+      background: #0a0a0f;
+      color: #e8e6e1;
+      font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+      line-height: 1.5;
+    }
+
+    .grain {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.008) 2px, rgba(255,255,255,0.008) 4px);
+    }
+
+    .container {
+      position: relative; z-index: 1;
+      max-width: 720px; margin: 0 auto; padding: 40px 20px;
+    }
+
+    .badge { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .badge-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #ff6b4a; box-shadow: 0 0 12px #ff6b4a88;
+    }
+    .badge-text {
+      font-size: 11px; letter-spacing: 4px; text-transform: uppercase;
+      color: #ff6b4a; font-weight: 600;
+    }
+    h1 {
+      font-size: 28px; font-weight: 300;
+      font-family: 'Playfair Display', Georgia, serif;
+      color: #fff; line-height: 1.2;
+    }
+    h1 span { color: #ff6b4a; }
+    .subtitle { font-size: 13px; color: #666; margin-top: 12px; line-height: 1.6; }
+    .header { margin-bottom: 48px; }
+
+    .card {
+      background: #111118; border: 1px solid #1e1e2a;
+      border-radius: 8px; padding: 20px; margin-bottom: 24px;
+    }
+    .card-label {
+      font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+      color: #555; display: block; margin-bottom: 10px;
+    }
+
+    input[type="password"], textarea {
+      width: 100%; padding: 10px 14px;
+      background: #0a0a0f; border: 1px solid #252530;
+      border-radius: 6px; color: #e8e6e1;
+      font-family: inherit; font-size: 13px; outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, textarea:focus { border-color: #ff6b4a; }
+    textarea { resize: vertical; line-height: 1.5; }
+
+    .btn {
+      padding: 10px 20px; border: none; border-radius: 6px;
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; letter-spacing: 1px; transition: all 0.2s;
+    }
+    .btn-primary { background: #ff6b4a; color: #0a0a0f; }
+    .btn-primary:disabled { background: #252530; color: #555; cursor: default; }
+    .btn-ghost {
+      background: none; border: 1px solid #252530;
+      color: #666; padding: 4px 12px; font-size: 11px;
+    }
+    .btn-big {
+      flex: 1; padding: 14px 24px; font-size: 13px; font-weight: 700;
+      border-radius: 8px; letter-spacing: 1px;
+    }
+    .btn-reset {
+      padding: 14px 20px; background: none; border: 1px solid #252530;
+      border-radius: 8px; color: #666; font-family: inherit;
+      font-size: 12px; cursor: pointer;
+    }
+
+    .key-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #111118; border: 1px solid #1e1e2a;
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 24px;
+    }
+    .key-bar span { font-size: 12px; color: #555; }
+    .dot-ok { color: #4ade80; }
+    .key-link { font-size: 11px; color: #444; margin-top: 8px; display: inline-block; }
+
+    .dropzone {
+      border: 2px dashed #1e1e2a; border-radius: 8px;
+      text-align: center; cursor: pointer;
+      background: #111118; transition: all 0.2s;
+      margin-bottom: 16px; overflow: hidden;
+    }
+    .dropzone.drag-over { border-color: #ff6b4a; background: #ff6b4a08; }
+    .dropzone.has-file { padding: 0; cursor: default; }
+    .dropzone:not(.has-file) { padding: 48px 24px; }
+
+    .file-info {
+      padding: 10px 16px; display: flex; justify-content: space-between;
+      align-items: center; border-top: 1px solid #1e1e2a;
+    }
+    .file-info .name { font-size: 12px; color: #888; }
+    .file-info .size { font-size: 11px; color: #444; }
+
+    video { width: 100%; max-height: 300px; display: block; background: #000; }
+
+    .actions { display: flex; gap: 8px; margin-bottom: 32px; }
+
+    .progress {
+      display: flex; gap: 24px; justify-content: center; margin-bottom: 32px;
+    }
+    .step { display: flex; align-items: center; gap: 6px; }
+    .step-dot { width: 8px; height: 8px; border-radius: 50%; background: #252530; }
+    .step-dot.done { background: #4ade80; }
+    .step-dot.active {
+      background: #ff6b4a; box-shadow: 0 0 8px #ff6b4a88;
+      animation: pulse 1.5s infinite;
+    }
+    .step-label { font-size: 11px; color: #444; letter-spacing: 1px; }
+    .step-label.done { color: #4ade80; }
+    .step-label.active { color: #ff6b4a; }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .error-box {
+      background: #1a0a0a; border: 1px solid #ff4444;
+      border-radius: 8px; padding: 14px 18px; margin-bottom: 24px;
+      font-size: 13px; color: #ff6b6b; line-height: 1.5;
+    }
+
+    .btn-copy {
+      width: 100%; padding: 16px 24px;
+      background: #ff6b4a; color: #0a0a0f;
+      border: none; border-radius: 8px;
+      font-family: inherit; font-size: 14px; font-weight: 700;
+      cursor: pointer; letter-spacing: 1px; transition: all 0.2s;
+      margin-bottom: 16px;
+    }
+    .btn-copy:hover { background: #ff8a6a; }
+    .btn-copy.copied { background: #4ade80; }
+
+    .how-to {
+      background: #0d0d14; border: 1px solid #151520;
+      border-radius: 8px; padding: 18px; margin-bottom: 16px;
+    }
+    .how-to p {
+      font-size: 13px; color: #777; line-height: 1.7;
+      font-family: Georgia, serif;
+    }
+    .how-to a { color: #ff6b4a; }
+
+    details {
+      background: #0d0d14; border: 1px solid #151520;
+      border-radius: 8px; margin-bottom: 24px;
+    }
+    summary {
+      padding: 12px 18px; font-size: 11px; color: #444;
+      cursor: pointer; letter-spacing: 1px; text-transform: uppercase;
+      font-family: inherit;
+    }
+    .raw-content {
+      padding: 0 18px 16px; font-size: 12px; line-height: 1.6;
+      color: #555; white-space: pre-wrap; word-break: break-word;
+      max-height: 300px; overflow-y: auto;
+    }
+
+    .question-area { margin-bottom: 20px; }
+    .hidden { display: none; }
+
+    .footer {
+      text-align: center; margin-top: 48px; padding-top: 24px;
+      border-top: 1px solid #151520;
+    }
+    .footer a { font-size: 11px; color: #333; text-decoration: none; letter-spacing: 1px; }
+  </style>
+</head>
+<body>
+  <div class="grain"></div>
+  <div class="container">
+    <div class="header">
+      <div class="badge">
+        <div class="badge-dot"></div>
+        <span class="badge-text">VIDÉO → GEMINI → CLAUDE</span>
+      </div>
+      <h1>Analyse vidéo,<br><span>réponse Claude.</span></h1>
+      <p class="subtitle">Claude peut pas lire les vidéos. Cet outil utilise Gemini pour analyser ta vidéo, puis tu colles le résultat dans Claude.</p>
+    </div>
+
+    <div id="key-setup">
+      <div class="card">
+        <label class="card-label">Clé API Gemini</label>
+        <input type="password" id="gemini-key" placeholder="AIza…">
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="key-link">→ Obtenir une clé sur AI Studio</a>
+        <button class="btn btn-primary" style="margin-top: 12px; width: 100%;" onclick="saveKey()">Enregistrer</button>
+      </div>
+    </div>
+
+    <div id="key-bar" class="key-bar hidden">
+      <span><span class="dot-ok">●</span> Clé Gemini configurée</span>
+      <button class="btn btn-ghost" onclick="clearKey()">Changer</button>
+    </div>
+
+    <div id="main-ui" class="hidden">
+      <div id="dropzone" class="dropzone" onclick="triggerFile()">
+        <div style="font-size:32px;margin-bottom:12px;opacity:0.3">▶</div>
+        <div style="font-size:13px;color:#555">Glisse une vidéo ici ou clique</div>
+        <div style="font-size:11px;color:#333;margin-top:6px">MP4, WebM, MOV · max 20 Mo</div>
+      </div>
+      <input type="file" id="file-input" accept="video/*" style="display:none" onchange="handleFileInput(event)">
+
+      <div style="margin-bottom: 20px;">
+        <textarea id="question" placeholder="Ta question pour Claude (ex: 'il a raison ?', 'résume ce qu'il dit')" rows="2" style="margin-bottom: 8px;"></textarea>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <label style="font-size: 11px; color: #555; letter-spacing: 1px;">MODÈLE</label>
+          <select id="gemini-model" style="
+            background: #0a0a0f; border: 1px solid #252530; border-radius: 4px;
+            color: #e8e6e1; font-family: inherit; font-size: 12px; padding: 4px 8px; outline: none;
+          ">
+            <option value="gemini-3-flash-preview">3 Flash (recommandé)</option>
+            <option value="gemini-3.1-pro-preview">3.1 Pro (meilleur)</option>
+            <option value="gemini-2.5-flash">2.5 Flash</option>
+            <option value="gemini-2.5-pro">2.5 Pro</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="run-btn" class="btn btn-primary btn-big" disabled onclick="run()">Analyser →</button>
+        <button id="reset-btn" class="btn-reset hidden" onclick="reset()">Reset</button>
+      </div>
+
+      <div id="progress" class="progress hidden">
+        <div class="step">
+          <div class="step-dot" id="dot-encode"></div>
+          <span class="step-label" id="label-encode">Encodage</span>
+        </div>
+        <div class="step">
+          <div class="step-dot" id="dot-gemini"></div>
+          <span class="step-label" id="label-gemini">Gemini</span>
+        </div>
+      </div>
+
+      <div id="error" class="error-box hidden"></div>
+
+      <div id="result" class="hidden">
+        <button id="copy-btn" class="btn-copy" onclick="copyPrompt()">📋 Copier pour Claude</button>
+
+        <div class="how-to">
+          <p>Colle dans <a href="https://claude.ai" target="_blank">claude.ai</a> et envoie. Claude répondra comme s'il avait vu la vidéo.</p>
+        </div>
+
+        <details>
+          <summary>Voir l'analyse brute de Gemini</summary>
+          <div class="raw-content" id="gemini-raw-content"></div>
+        </details>
+      </div>
+    </div>
+
+    <div class="footer">
+      <a href="https://github.com" target="_blank">video-to-claude</a>
+    </div>
+  </div>
+
+<script type="module">
+import { GoogleGenerativeAI } from "https://esm.sh/@google/generative-ai@0.21.0";
+
+let geminiKey = "";
+let videoFile = null;
+let videoPreview = null;
+let geminiAnalysis = "";
+let userQuestion = "";
+let stage = "idle";
+
+const $ = (id) => document.getElementById(id);
+
+function loadKey() {
+  try { geminiKey = localStorage.getItem("v2c-gemini") || ""; } catch {}
+  if (geminiKey) {
+    $("key-setup").classList.add("hidden");
+    $("key-bar").classList.remove("hidden");
+    $("main-ui").classList.remove("hidden");
+  }
+}
+
+window.saveKey = function() {
+  geminiKey = $("gemini-key").value.trim();
+  if (!geminiKey) return;
+  try { localStorage.setItem("v2c-gemini", geminiKey); } catch {}
+  $("key-setup").classList.add("hidden");
+  $("key-bar").classList.remove("hidden");
+  $("main-ui").classList.remove("hidden");
+};
+
+window.clearKey = function() {
+  try { localStorage.removeItem("v2c-gemini"); } catch {}
+  geminiKey = "";
+  $("gemini-key").value = "";
+  $("key-setup").classList.remove("hidden");
+  $("key-bar").classList.add("hidden");
+  $("main-ui").classList.add("hidden");
+};
+
+const dropzone = $("dropzone");
+dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault(); dropzone.classList.remove("drag-over");
+  handleFile(e.dataTransfer.files?.[0]);
+});
+
+window.triggerFile = function() { if (stage !== "processing") $("file-input").click(); };
+window.handleFileInput = function(e) { handleFile(e.target.files?.[0]); };
+
+function handleFile(file) {
+  if (!file) return;
+  if (!file.type.startsWith("video/")) { showError("Ce fichier n'est pas une vidéo."); return; }
+  if (file.size > 20 * 1024 * 1024) { showError("Fichier trop lourd (max 20 Mo)."); return; }
+
+  videoFile = file;
+  if (videoPreview) URL.revokeObjectURL(videoPreview);
+  videoPreview = URL.createObjectURL(file);
+
+  dropzone.classList.add("has-file");
+  dropzone.innerHTML = `
+    <video src="${videoPreview}" controls></video>
+    <div class="file-info">
+      <span class="name">${file.name}</span>
+      <span class="size">${(file.size / 1024 / 1024).toFixed(1)} Mo</span>
+    </div>
+  `;
+  dropzone.onclick = null;
+
+  $("run-btn").disabled = false;
+  hideError();
+  geminiAnalysis = "";
+  $("result").classList.add("hidden");
+  $("reset-btn").classList.add("hidden");
+}
+
+function setStage(s) {
+  stage = s;
+  const steps = ["encode", "gemini"];
+  const idx = steps.indexOf(s);
+  $("progress").classList.toggle("hidden", s === "idle" || s === "done" || s === "error");
+
+  steps.forEach((step, i) => {
+    $(`dot-${step}`).className = "step-dot" + (i < idx ? " done" : i === idx ? " active" : "");
+    $(`label-${step}`).className = "step-label" + (i < idx ? " done" : i === idx ? " active" : "");
+  });
+
+  const labels = { encode: "Encodage vidéo…", gemini: "Gemini analyse…" };
+  $("run-btn").textContent = labels[s] ? "⏳ " + labels[s] : "Analyser →";
+  $("run-btn").disabled = !!labels[s] || !videoFile;
+}
+
+function showError(msg) { $("error").textContent = msg; $("error").classList.remove("hidden"); }
+function hideError() { $("error").classList.add("hidden"); }
+
+window.run = async function() {
+  hideError();
+  $("result").classList.add("hidden");
+  $("reset-btn").classList.add("hidden");
+  geminiAnalysis = "";
+  userQuestion = "";
+
+  setStage("encode");
+  let videoBase64;
+  try {
+    videoBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(new Error("Échec lecture"));
+      reader.readAsDataURL(videoFile);
+    });
+  } catch (e) {
+    showError("Erreur: " + e.message);
+    setStage("error"); $("reset-btn").classList.remove("hidden");
+    return;
+  }
+
+  setStage("gemini");
+  try {
+    const genAI = new GoogleGenerativeAI(geminiKey);
+    const model = genAI.getGenerativeModel({ model: $("gemini-model").value });
+
+    const result = await model.generateContent([
+      { inlineData: { mimeType: videoFile.type, data: videoBase64 } },
+      { text: `Analyse cette vidéo de manière EXTRÊMEMENT détaillée et exhaustive. Inclus :
+
+- Tout ce qui est dit (transcris les paroles mot pour mot)
+- Description visuelle précise de chaque scène (personnes, lieux, objets, actions)
+- Tout texte visible à l'écran
+- Chronologie des événements
+- Ton, émotion, contexte général
+- Tout autre détail pertinent
+
+Sois le plus complet possible. Un autre modèle IA va utiliser ta description pour répondre à des questions sur cette vidéo sans pouvoir la voir.` },
+    ]);
+
+    geminiAnalysis = result.response.text();
+    if (!geminiAnalysis) throw new Error("Gemini n'a rien retourné");
+
+    $("gemini-raw-content").textContent = geminiAnalysis;
+    $("result").classList.remove("hidden");
+    setStage("done");
+    $("reset-btn").classList.remove("hidden");
+    $("result").scrollIntoView({ behavior: "smooth" });
+  } catch (e) {
+    showError("Erreur Gemini: " + e.message);
+    setStage("error"); $("reset-btn").classList.remove("hidden");
+  }
+};
+
+window.copyPrompt = async function() {
+  const q = $("question").value.trim();
+  const questionPart = q ? `\n\nMa question : ${q}` : "";
+  const prompt = `Gemini a analysé une vidéo pour moi. Voici ce qu'il a vu :
+
+<analyse_video>
+${geminiAnalysis}
+</analyse_video>${questionPart}`;
+
+  try {
+    await navigator.clipboard.writeText(prompt);
+    const btn = $("copy-btn");
+    btn.textContent = "✓ Copié ! Colle dans Claude";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.textContent = "📋 Copier pour Claude";
+      btn.classList.remove("copied");
+    }, 3000);
+  } catch {
+    showError("Impossible de copier. Ouvre l'analyse ci-dessous et copie manuellement.");
+  }
+};
+
+window.reset = function() {
+  videoFile = null;
+  if (videoPreview) URL.revokeObjectURL(videoPreview);
+  videoPreview = null;
+  geminiAnalysis = "";
+  stage = "idle";
+
+  const dz = $("dropzone");
+  dz.classList.remove("has-file");
+  dz.innerHTML = `
+    <div style="font-size:32px;margin-bottom:12px;opacity:0.3">▶</div>
+    <div style="font-size:13px;color:#555">Glisse une vidéo ici ou clique</div>
+    <div style="font-size:11px;color:#333;margin-top:6px">MP4, WebM, MOV · max 20 Mo</div>
+  `;
+  dz.onclick = triggerFile;
+
+  $("question").value = "";
+  $("run-btn").textContent = "Analyser →";
+  $("run-btn").disabled = true;
+  $("reset-btn").classList.add("hidden");
+  $("progress").classList.add("hidden");
+  $("result").classList.add("hidden");
+  $("file-input").value = "";
+  hideError();
+};
+
+loadKey();
+</script>
+</body>
+</html>
